@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>反射神経ゲーム</title>
+<style>
+:root {
+  --bg: #0f1724;
+  --accent: #ffffff; /* GOの色 */
+  --muted: #94a3b8;
+}
+body {
+  margin: 0;
+  font-family: "Segoe UI", Meiryo, sans-serif;
+  background: linear-gradient(160deg, #071224, #0f1724 60%);
+  color: #e6eef6;
+  text-align: center;
+  padding: 40px 10px;
+}
+#game {
+  margin: 30px auto;
+  max-width: 400px;
+  background: rgba(255,255,255,0.03);
+  border-radius: 12px;
+  padding: 20px;
+  box-shadow: 0 6px 18px rgba(2,6,23,0.6);
+}
+#signal {
+  height: 150px;
+  line-height: 150px;
+  background: #111827;
+  border-radius: 10px;
+  font-size: 26px;
+  font-weight: bold;
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.2s, color 0.2s;
+}
+#signal.go {
+  background: var(--accent) !important;
+  color: #021022 !important;
+}
+#signal.wait { background: #111827; color: var(--muted);}
+#signal.too-soon { background: #dc2626; color: #fff;}
+button { margin-top: 16px; padding: 10px 16px; border: none; border-radius: 8px; font-size: 16px; cursor: pointer;}
+button.primary { background: var(--accent); color: #021022; font-weight: bold;}
+#stats { margin-top: 20px; text-align: left; font-size: 15px;}
+#stats strong { display: inline-block; width: 6em;}
+#history { margin-top: 10px; background: rgba(255,255,255,0.05); padding: 10px; border-radius: 8px; max-height: 180px; overflow-y: auto; font-size: 14px; text-align: left;}
+</style>
+</head>
+<body>
+<h1>反射神経測定ゲーム</h1>
+<p>「GO!」になったらすぐタップ！</p>
+
+<div id="game">
+  <div id="signal">スタートを押してください</div>
+  <button id="start" class="primary">スタート</button>
+  <div id="stats">
+    <div><strong>最新:</strong> <span id="latest">-- ms</span></div>
+    <div><strong>ベスト:</strong> <span id="best">-- ms</span></div>
+    <div><strong>平均:</strong> <span id="average">-- ms</span></div>
+    <div><strong>回数:</strong> <span id="count">0</span></div>
+  </div>
+  <div id="history"></div>
+  <button id="reset" style="margin-top:10px;">記録をリセット</button>
+</div>
+
+<script>
+const signal = document.getElementById("signal");
+const startBtn = document.getElementById("start");
+const resetBtn = document.getElementById("reset");
+const latestEl = document.getElementById("latest");
+const bestEl = document.getElementById("best");
+const avgEl = document.getElementById("average");
+const countEl = document.getElementById("count");
+const historyEl = document.getElementById("history");
+
+let state="idle", startTime=0, timeoutId=null;
+let times = JSON.parse(localStorage.getItem("reaction_times_v2")||"[]");
+
+function saveTimes(){ localStorage.setItem("reaction_times_v2", JSON.stringify(times)); }
+
+function updateStats(){
+  if(times.length===0){ latestEl.textContent=bestEl.textContent=avgEl.textContent="-- ms"; countEl.textContent="0"; historyEl.innerHTML=""; return;}
+  const latest=times[0], best=Math.min(...times), avg=Math.round(times.reduce((a,b)=>a+b,0)/times.length);
+  latestEl.textContent=latest+" ms"; bestEl.textContent=best+" ms"; avgEl.textContent=avg+" ms"; countEl.textContent=times.length;
+  historyEl.innerHTML=times.slice(0,10).map((t,i)=>`${i+1}. ${t} ms`).join("<br>");
+}
+
+function setState(s){ state=s; signal.className=""; 
+  if(s==="idle"){ signal.textContent="スタートを押してください";}
+  else if(s==="waiting"){ signal.textContent="まって..."; signal.classList.add("wait");}
+  else if(s==="go"){ signal.textContent="GO!"; signal.classList.add("go");}
+  else if(s==="too-soon"){ signal.textContent="早すぎ！"; signal.classList.add("too-soon");}
+  else if(s==="result"){ signal.textContent="結果を見るには「スタート」";}
+}
+
+function startRound(){ if(timeoutId) clearTimeout(timeoutId); setState("waiting"); const delay=800+Math.random()*2000;
+timeoutId=setTimeout(()=>{ startTime=performance.now(); setState("go");}, delay);}
+
+function recordTooSoon(){ if(timeoutId) clearTimeout(timeoutId); setState("too-soon"); setTimeout(()=>setState("idle"),800);}
+
+function recordResult(){ if(state!=="go") return; const reaction=Math.round(performance.now()-startTime); times.unshift(reaction);
+if(times.length>100) times.pop(); saveTimes(); updateStats(); setState("result");}
+
+startBtn.onclick=()=>{ if(state==="waiting") recordTooSoon(); else startRound();}
+signal.onclick=()=>{ if(state==="waiting") recordTooSoon(); else if(state==="go") recordResult(); else if(["idle","result","too-soon"].includes(state)) startRound();}
+resetBtn.onclick=()=>{ if(confirm("記録をすべて削除しますか？")){ times=[]; saveTimes(); updateStats(); setState("idle");}}
+
+updateStats(); setState("idle");
+</script>
+</body>
+</html>
